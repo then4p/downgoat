@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Host CLI wrapper for downgoat (runs inside the downgoat:latest Docker image with Intel QSV + libvmaf).
 # Examples:
-#   downgoat --reencode --file ./movie.mkv
-#   downgoat --reencode --file ./tv_season/
-#   downgoat --reencode --file ./movie.mkv --suffix _encoded --vmaf-target 94
+#   downgoat --reencode ./movie.mkv --progress 2
+#   downgoat --reencode -r ./tv_shows/ --progress 2
+#   downgoat --extract --reencode ./archive.zip --suffix _encoded
 set -euo pipefail
 
 IMAGE="${DOWNGOAT_IMAGE:-downgoat:latest}"
@@ -13,12 +13,12 @@ HAS_ACTION=0
 ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --file|-file)
+    --file|-file|-f|--path|-path|-p|--dir|-dir|-d)
       [[ $# -ge 2 ]] || { echo "error: $1 requires a path" >&2; exit 2; }
       TARGET="$2"
       shift 2
       ;;
-    --file=*|-file=*)
+    --file=*|-file=*|-f=*|--path=*|-path=*|-p=*|--dir=*|-dir=*|-d=*)
       TARGET="${1#*=}"
       shift
       ;;
@@ -65,7 +65,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$TARGET" ]]; then
-  echo "Usage: downgoat --file <video-or-zip-or-dir> [--extract] [--reencode] [--copy-audio|--reencode-audio] [--progress 2]" >&2
+  echo "Usage: downgoat [--extract] [--reencode] [-r] [options] <file-or-dir>" >&2
   echo "Run 'downgoat --help' for all flags." >&2
   exit 2
 fi
@@ -99,4 +99,4 @@ exec docker run --rm "${TTY_FLAGS[@]}" \
   --device /dev/dri:/dev/dri \
   -v "${HOST_MOUNT}:/work" \
   "$IMAGE" \
-  --file "$CONT_TARGET" "${ARGS[@]}"
+  "${ARGS[@]}" --path "$CONT_TARGET"

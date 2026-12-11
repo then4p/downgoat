@@ -44,12 +44,16 @@ Copy `.env.example` to `.env` to configure host-specific paths and permissions w
 Run `downgoat --help` to display all flags and defaults. Common combinations:
 
 ```bash
-# Re-encode video or folder in-place with compact in-place progress bar
-downgoat --reencode --file ./movie.mkv --progress 2
+# Re-encode a single video or top-level videos in a directory
+downgoat --reencode ./movie.mkv --progress 2
+downgoat --reencode ./season1/ --progress 2
+
+# Recursively re-encode all videos in a directory tree
+downgoat --reencode -r ./tv_shows/ --progress 2
 
 # Extract a ZIP and re-encode extracted videos while keeping originals
-downgoat --file ./archive.zip --extract --reencode --suffix _encoded --progress 2
+downgoat --extract --reencode ./archive.zip --suffix _encoded --progress 2
 
 # Extract only (with disk-space check)
-downgoat --file ./archive.zip --extract --delete-archive --progress 2
+downgoat --extract --delete-archive ./archive.zip --progress 2
 ```

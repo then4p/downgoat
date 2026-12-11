@@ -7,13 +7,13 @@
      | |
 ```
 
-A lightweight, minimal Go download manager and video processor featuring:
+A lightweight, minimal Go download manager and automatic video processor featuring:
 
-- **Download queue** with concurrency control, HTTP Range resume, drag-to-reorder queue, live speed/ETA, and persistent JSON state.
-- **Dynamic global rate limiting** adjustable live from the Web UI or API (`0` = unlimited).
-- **Minimal embedded Web UI** with live SSE updates, Light/Dark/System themes, and per-download step toggles.
-- **Automatic ZIP extraction** with Zip Slip protection and upfront filesystem free-space checks (`statfs`).
-- **Intel QuickSync Low-Power + VMAF video pipeline**: probes video & audio streams, picks an optimal `hevc_qsv -low_power 1` quality setting via VMAF (with fast-scene `p5` protection and `vmaf_4k_v0.6.1` for 4K HDR10), copies audio verbatim by default for Jellyfin/TV direct-play (optional Opus re-encoding), verifies integrity + full-file VMAF + minimum size savings, and atomically swaps on success. All heavy media subprocesses run at `nice -n 15` and `ionice -c 3`.
+- **Download queue** with concurrency control, HTTP Range resume, and persistent JSON state.
+- **Dynamic global rate limiting** adjustable live from the Web UI or API.
+- **Minimal embedded Web UI** 
+- **Automatic ZIP extraction**
+- **Intel QuickSync Low-Power + VMAF video pipeline**: probes video & audio streams, picks an optimal `hevc_qsv -low_power 1` quality setting via VMAF, verifies integrity + full-file VMAF, swaps on success.
 
 ## Quick Start
 
@@ -26,13 +26,13 @@ Open `http://localhost:8080`.
 
 ## Standalone CLI
 
-Run the extraction and/or re-encoding pipeline directly on a local file or folder:
+Run the extraction and/or re-encoding pipeline directly on a local file or directory (`-r` / `--recursive` for subdirectories):
 
 ```bash
-downgoat --reencode --file ./movie.mkv --progress 2
+downgoat --reencode ./movie.mkv --progress 2
 ```
 
-Run `downgoat --help` to see all CLI options (`--extract`, `--reencode`, `--copy-audio`/`--reencode-audio`, `--suffix`, `--preset`, `--vmaf-target`, `--min-savings`, etc.).
+Run `downgoat --help` to see all CLI options.
 
 ## Configuration
 

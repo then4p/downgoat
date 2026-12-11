@@ -31,6 +31,7 @@ func main() {
 		extractMode   bool
 		deleteArchive bool
 		reencodeMode  bool
+		recursive     bool
 		targetFile    string
 		encodeAlias   string
 		encodeSuffix  string
@@ -54,8 +55,15 @@ func main() {
 	flag.BoolVar(&extractMode, "extract", false, "Extract ZIP archive(s) with disk space check")
 	flag.BoolVar(&deleteArchive, "delete-archive", false, "Delete source ZIP after verified extraction (CLI mode)")
 	flag.BoolVar(&reencodeMode, "reencode", false, "Run video re-encoding (probe, QSV/VMAF search, encode, verify, replace)")
-	flag.StringVar(&targetFile, "file", "", "File (video or .zip) or directory to process in standalone CLI mode")
-	flag.StringVar(&encodeAlias, "encode", "", "Alias for --reencode --file <path>")
+	flag.BoolVar(&recursive, "r", false, "Recurse into subdirectories when target is a directory")
+	flag.BoolVar(&recursive, "recursive", false, "Recurse into subdirectories when target is a directory")
+	flag.StringVar(&targetFile, "file", "", "Target file or directory (alias: --path, --dir, or positional arg)")
+	flag.StringVar(&targetFile, "f", "", "Shorthand for --file")
+	flag.StringVar(&targetFile, "path", "", "Target file or directory")
+	flag.StringVar(&targetFile, "p", "", "Shorthand for --path")
+	flag.StringVar(&targetFile, "dir", "", "Target directory")
+	flag.StringVar(&targetFile, "d", "", "Shorthand for --dir")
+	flag.StringVar(&encodeAlias, "encode", "", "Alias for --reencode --path <path>")
 	flag.StringVar(&encodeSuffix, "suffix", "", "Optional output filename suffix (e.g. _encoded); keeps original when set")
 	flag.BoolVar(&keepOriginal, "keep-original", false, "Keep original file instead of replacing in-place")
 	flag.BoolVar(&copyAudio, "copy-audio", false, "Copy all audio streams verbatim (default unless --reencode-audio is set)")
@@ -69,18 +77,20 @@ func main() {
 
 Usage:
   downgoat [server flags]
-  downgoat --file <path> [--extract] [--reencode] [cli flags]
+  downgoat [--extract] [--reencode] [-r] [cli flags] <file-or-dir>
 
 Examples:
-  downgoat --reencode --file ./movie.mkv --progress 2
-  downgoat --file ./archive.zip --extract --reencode --suffix _encoded
+  downgoat --reencode ./movie.mkv --progress 2
+  downgoat --reencode -r ./tv_shows/ --progress 2
+  downgoat --extract --reencode ./archive.zip --suffix _encoded
 
 Standalone CLI Flags:
-  --file <path>          Video file, .zip archive, or directory to process
+  <file-or-dir>          Positional target file or directory (or use --path/-p, --file/-f, --dir/-d)
+  -r, --recursive        Recurse into subdirectories when target is a directory (default: top-level only)
   --extract              Extract ZIP archive(s) after verifying free disk space
   --delete-archive       Delete source ZIP after verified extraction (default: false)
   --reencode             Probe, QSV/VMAF search, encode, verify, and replace video(s)
-  --encode <path>        Alias for --reencode --file <path>
+  --encode <path>        Alias for --reencode <path>
   --copy-audio           Copy all audio streams verbatim (default: true)
   --reencode-audio       Re-encode qualifying audio streams to Opus instead of copying
   --keep-original        Keep original file instead of replacing in-place
@@ -118,7 +128,7 @@ Environment Variables:
 			targetFile = flag.Arg(0)
 		}
 		if targetFile == "" {
-			log.Fatalf("CLI mode requires --file <path> (or positional path)")
+			log.Fatalf("CLI mode requires a target path (positional <file-or-dir> or --path/--file/--dir)")
 		}
 		if !extractMode && !reencodeMode {
 			log.Fatalf("specify at least one step: --extract and/or --reencode")
@@ -131,7 +141,7 @@ Environment Variables:
 		if err := cfg.Validate(); err != nil {
 			log.Fatalf("invalid config: %v", err)
 		}
-		runStandaloneCLI(cfg, targetFile, extractMode, deleteArchive, reencodeMode, encodeSuffix, keepOriginal || encodeSuffix != "", progressMode, jsonOut)
+		runStandaloneCLI(cfg, targetFile, recursive, extractMode, deleteArchive, reencodeMode, encodeSuffix, keepOriginal || encodeSuffix != "", progressMode, jsonOut)
 		return
 	}
 
@@ -178,19 +188,22 @@ Environment Variables:
 	_ = httpSrv.Shutdown(ctx)
 }
 
-func runStandaloneCLI(cfg config.Config, targetPath string, doExtract, deleteArchive, doReencode bool, suffix string, keepOriginal bool, progressMode int, jsonOut bool) {
+func runStandaloneCLI(cfg config.Config, targetPath string, recursive, doExtract, deleteArchive, doReencode bool, suffix string, keepOriginal bool, progressMode int, jsonOut bool) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	var videoFiles []string
 
-	// Optional Step 0: ZIP extraction (single .zip or all .zip files inside a directory).
+	// Optional Step 0: ZIP extraction (single .zip or .zip files inside a directory).
 	if doExtract {
-		zips, err := collectZipTargets(targetPath)
+		zips, err := collectZipTargets(targetPath, recursive)
 		if err != nil {
 			log.Fatalf("resolve target %s: %v", targetPath, err)
 		}
 		if len(zips) == 0 && !doReencode {
+			if st, err := os.Stat(targetPath); err == nil && st.IsDir() && !recursive {
+				log.Fatalf("no ZIP files found in %s (pass -r / --recursive to include subdirectories)", targetPath)
+			}
 			log.Fatalf("no ZIP files found at %s", targetPath)
 		}
 		minBuf := uint64(cfg.MinFreeSpaceMB) * 1024 * 1024
@@ -246,12 +259,15 @@ func runStandaloneCLI(cfg config.Config, targetPath string, doExtract, deleteArc
 	// Collect video targets directly if target wasn't just a single ZIP file.
 	if len(videoFiles) == 0 {
 		var err error
-		videoFiles, err = collectVideoTargets(targetPath)
+		videoFiles, err = collectVideoTargets(targetPath, recursive)
 		if err != nil {
 			log.Fatalf("resolve target %s: %v", targetPath, err)
 		}
 	}
 	if len(videoFiles) == 0 {
+		if st, err := os.Stat(targetPath); err == nil && st.IsDir() && !recursive {
+			log.Fatalf("no video files found in %s (pass -r / --recursive to include subdirectories)", targetPath)
+		}
 		log.Fatalf("no video files found at %s", targetPath)
 	}
 
@@ -497,7 +513,7 @@ func formatShortDur(d time.Duration) string {
 	return fmt.Sprintf("%ds", s)
 }
 
-func collectZipTargets(target string) ([]string, error) {
+func collectZipTargets(target string, recursive bool) ([]string, error) {
 	st, err := os.Stat(target)
 	if err != nil {
 		return nil, err
@@ -509,6 +525,22 @@ func collectZipTargets(target string) ([]string, error) {
 		return nil, nil
 	}
 	var zips []string
+	if !recursive {
+		entries, err := os.ReadDir(target)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range entries {
+			if d.IsDir() {
+				continue
+			}
+			p := filepath.Join(target, d.Name())
+			if extract.IsZipFile(p) {
+				zips = append(zips, p)
+			}
+		}
+		return zips, nil
+	}
 	err = filepath.WalkDir(target, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil || d.IsDir() {
 			return walkErr
@@ -521,7 +553,7 @@ func collectZipTargets(target string) ([]string, error) {
 	return zips, err
 }
 
-func collectVideoTargets(target string) ([]string, error) {
+func collectVideoTargets(target string, recursive bool) ([]string, error) {
 	st, err := os.Stat(target)
 	if err != nil {
 		return nil, err
@@ -529,19 +561,35 @@ func collectVideoTargets(target string) ([]string, error) {
 	if !st.IsDir() {
 		return []string{target}, nil
 	}
+	isCandidate := func(name, fullPath string) bool {
+		low := strings.ToLower(name)
+		if strings.Contains(low, ".downgoat.part.") || strings.HasSuffix(low, ".part") {
+			return false
+		}
+		return media.IsVideoFile(fullPath)
+	}
 	var files []string
+	if !recursive {
+		entries, err := os.ReadDir(target)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range entries {
+			if d.IsDir() {
+				continue
+			}
+			p := filepath.Join(target, d.Name())
+			if isCandidate(d.Name(), p) {
+				files = append(files, p)
+			}
+		}
+		return files, nil
+	}
 	err = filepath.WalkDir(target, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
+		if walkErr != nil || d.IsDir() {
 			return walkErr
 		}
-		if d.IsDir() {
-			return nil
-		}
-		name := strings.ToLower(d.Name())
-		if strings.Contains(name, ".downgoat.part.") || strings.HasSuffix(name, ".part") {
-			return nil
-		}
-		if media.IsVideoFile(p) {
+		if isCandidate(d.Name(), p) {
 			files = append(files, p)
 		}
 		return nil
