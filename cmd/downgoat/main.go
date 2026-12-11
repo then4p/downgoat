@@ -62,6 +62,49 @@ func main() {
 	flag.BoolVar(&reencodeAud, "reencode-audio", cfg.ReencodeAudio, "Re-encode qualifying audio streams to Opus instead of copying")
 	flag.IntVar(&progressMode, "progress", 1, "CLI progress style: 1 = scrolling logs, 2 = single-line in-place bar with step indicator & ETA")
 	flag.BoolVar(&jsonOut, "json", false, "Print full JSON report(s) after CLI run")
+
+	flag.Usage = func() {
+		w := flag.CommandLine.Output()
+		fmt.Fprint(w, `downgoat — download manager & Intel QSV low-power + VMAF video processor
+
+Usage:
+  downgoat [server flags]
+  downgoat --file <path> [--extract] [--reencode] [cli flags]
+
+Examples:
+  downgoat --reencode --file ./movie.mkv --progress 2
+  downgoat --file ./archive.zip --extract --reencode --suffix _encoded
+
+Standalone CLI Flags:
+  --file <path>          Video file, .zip archive, or directory to process
+  --extract              Extract ZIP archive(s) after verifying free disk space
+  --delete-archive       Delete source ZIP after verified extraction (default: false)
+  --reencode             Probe, QSV/VMAF search, encode, verify, and replace video(s)
+  --encode <path>        Alias for --reencode --file <path>
+  --copy-audio           Copy all audio streams verbatim (default: true)
+  --reencode-audio       Re-encode qualifying audio streams to Opus instead of copying
+  --keep-original        Keep original file instead of replacing in-place
+  --suffix <str>         Output filename suffix (e.g. _encoded); implies --keep-original
+  --progress <1|2>       1 = scrolling logs (default), 2 = single-line bar with (1/3) step & ETA
+  --json                 Print full JSON report(s) after CLI run
+
+Encoding & Quality Flags:
+  --preset <name>        Intel QSV preset: fast, medium, slow, slower, veryslow (default: medium)
+  --vmaf-target <float>  Minimum mean VMAF score for visual transparency (default: 93.0)
+  --min-savings <float>  Minimum % size reduction required to replace original (default: 25.0)
+  --ffmpeg <path>        Path to ffmpeg binary (default: ffmpeg)
+  --ffprobe <path>       Path to ffprobe binary (default: ffprobe)
+
+Server Flags:
+  --listen <addr>        HTTP listen address (default: :8080)
+  --downloads <dir>      Download directory (default: ./downloads)
+  --state <dir>          State/config directory (default: ./data)
+  --rate-limit <bytes>   Global download speed limit in bytes/sec, 0 = unlimited (default: 0)
+
+Environment Variables:
+  All defaults can also be set via DOWNGOAT_* variables (see CONFIGURATION.md).
+`)
+	}
 	flag.Parse()
 
 	if encodeAlias != "" {
