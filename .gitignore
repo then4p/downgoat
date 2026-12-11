@@ -1,0 +1,6 @@
+.env
+downloads/
+data/
+/downgoat
+*.part
+*.part.mkv
