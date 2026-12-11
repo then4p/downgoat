@@ -24,6 +24,13 @@ docker compose up -d --build
 
 Open `http://localhost:8080`.
 
+To install the standalone `downgoat` CLI, build the image and symlink (or copy) `scripts/downgoat-cli.sh` into a directory on your `PATH` (e.g. `~/.local/bin`):
+
+```bash
+docker build -t downgoat:latest .
+ln -sf "$PWD/scripts/downgoat-cli.sh" ~/.local/bin/downgoat
+```
+
 ## Standalone CLI
 
 Run the extraction and/or re-encoding pipeline directly on a local file or directory (`-r` / `--recursive` for subdirectories):
