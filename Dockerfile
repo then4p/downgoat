@@ -10,6 +10,10 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 
 FROM linuxserver/ffmpeg:latest
 
+LABEL org.opencontainers.image.source="https://github.com/then4p/downgoat" \
+      org.opencontainers.image.description="Lightweight Go download manager with rate limiting, space-checked ZIP extraction, and Intel QSV low-power + VMAF video re-encoding" \
+      org.opencontainers.image.licenses="MIT"
+
 COPY --from=builder /out/downgoat /usr/local/bin/downgoat
 
 ENV LIBVA_MESSAGING_LEVEL=0 \
