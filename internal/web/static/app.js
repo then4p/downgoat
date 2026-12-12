@@ -21,6 +21,7 @@
     addForm: document.getElementById('addForm'),
     urlsInput: document.getElementById('urlsInput'),
     subdirInput: document.getElementById('subdirInput'),
+    optExtractWrap: document.getElementById('optExtractWrap'),
     optExtract: document.getElementById('optExtract'),
     optReencode: document.getElementById('optReencode'),
     reencodeOpts: document.getElementById('reencodeOpts'),
@@ -143,7 +144,40 @@
     return st === 'queued' || st === 'paused';
   }
 
+  function isArchivePath(str) {
+    if (!str) return false;
+    let p = String(str).trim();
+    try {
+      if (/^https?:\/\//i.test(p)) p = new URL(p).pathname;
+    } catch (_) {}
+    p = p.split(/[?#]/)[0].toLowerCase();
+    return p.endsWith('.zip');
+  }
+
+  function hasNonArchiveExtension(rawUrl) {
+    let p = String(rawUrl || '').trim();
+    try {
+      if (/^https?:\/\//i.test(p)) p = new URL(p).pathname;
+    } catch (_) {}
+    const base = (p.split('/').pop() || '').toLowerCase();
+    const dot = base.lastIndexOf('.');
+    if (dot <= 0 || dot === base.length - 1) return false;
+    const ext = base.slice(dot);
+    if (ext === '.zip') return false;
+    return /^\.[a-z0-9]{2,5}$/.test(ext);
+  }
+
+  function isArchiveJob(j) {
+    if (j.extracted_files && j.extracted_files.length > 0) return true;
+    return isArchivePath(j.filename) || isArchivePath(j.url);
+  }
+
   function syncAddOptionsUI() {
+    const urls = (els.urlsInput.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const allClearlyNonArchive = urls.length > 0 && urls.every(hasNonArchiveExtension);
+    if (els.optExtractWrap) {
+      els.optExtractWrap.hidden = allClearlyNonArchive;
+    }
     const reencodeOn = els.optReencode.checked;
     els.reencodeOpts.hidden = !reencodeOn;
     els.optSuffixWrap.hidden = !reencodeOn || !els.optKeepOriginal.checked;
@@ -289,6 +323,7 @@
       j.reencode_audio ? 1 : 0,
       j.keep_original ? 1 : 0,
       j.output_suffix || '',
+      isArchiveJob(j) ? 1 : 0,
       running ? 1 : 0,
       expandedCards.has(j.id) ? 1 : 0,
       detailsOpen.has(j.id) ? 1 : 0,
@@ -424,9 +459,12 @@
     const outputPill = j.auto_reencode
       ? `<button type="button" class="opt-pill on ${editCls}" data-opt="keep_original" data-id="${j.id}" ${canEditOpts ? '' : 'disabled'} title="${editTitle}">${outputLabel}</button>`
       : '';
+    const extractPill = isArchiveJob(j)
+      ? `<button type="button" class="opt-pill ${j.auto_extract ? 'on' : ''} ${editCls}" data-opt="auto_extract" data-id="${j.id}" ${canEditOpts ? '' : 'disabled'} title="${editTitle}">Extract: ${j.auto_extract ? 'On' : 'Off'}</button>`
+      : '';
     const optsHtml = `
       <div class="job-opts">
-        <button type="button" class="opt-pill ${j.auto_extract ? 'on' : ''} ${editCls}" data-opt="auto_extract" data-id="${j.id}" ${canEditOpts ? '' : 'disabled'} title="${editTitle}">Extract: ${j.auto_extract ? 'On' : 'Off'}</button>
+        ${extractPill}
         <button type="button" class="opt-pill ${j.auto_reencode ? 'on' : ''} ${editCls}" data-opt="auto_reencode" data-id="${j.id}" ${canEditOpts ? '' : 'disabled'} title="${editTitle}">Re-encode: ${j.auto_reencode ? 'On' : 'Off'}</button>
         ${audioPill}
         ${outputPill}
@@ -534,6 +572,7 @@
   }
 
   // Event listeners
+  els.urlsInput.addEventListener('input', syncAddOptionsUI);
   els.optReencode.addEventListener('change', syncAddOptionsUI);
   els.optKeepOriginal.addEventListener('change', syncAddOptionsUI);
   els.optAudioGroup.addEventListener('click', (e) => {
@@ -566,6 +605,7 @@
         }),
       });
       els.urlsInput.value = '';
+      syncAddOptionsUI();
       showToast(`Queued ${urls.length} download${urls.length > 1 ? 's' : ''}`, true);
     } catch (err) {
       showToast(err.message);

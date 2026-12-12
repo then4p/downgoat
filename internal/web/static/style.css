@@ -352,6 +352,7 @@ html, body {
 
 .reencode-opts[hidden],
 .suffix-wrap[hidden],
+.switch[hidden],
 .switch-row[hidden],
 .settings-grid label[hidden] {
   display: none;
