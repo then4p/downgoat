@@ -154,19 +154,6 @@
     return p.endsWith('.zip');
   }
 
-  function hasNonArchiveExtension(rawUrl) {
-    let p = String(rawUrl || '').trim();
-    try {
-      if (/^https?:\/\//i.test(p)) p = new URL(p).pathname;
-    } catch (_) {}
-    const base = (p.split('/').pop() || '').toLowerCase();
-    const dot = base.lastIndexOf('.');
-    if (dot <= 0 || dot === base.length - 1) return false;
-    const ext = base.slice(dot);
-    if (ext === '.zip') return false;
-    return /^\.[a-z0-9]{2,5}$/.test(ext);
-  }
-
   function isArchiveJob(j) {
     if (j.extracted_files && j.extracted_files.length > 0) return true;
     return isArchivePath(j.filename) || isArchivePath(j.url);
@@ -174,9 +161,9 @@
 
   function syncAddOptionsUI() {
     const urls = (els.urlsInput.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    const allClearlyNonArchive = urls.length > 0 && urls.every(hasNonArchiveExtension);
+    const hasZip = urls.some(isArchivePath);
     if (els.optExtractWrap) {
-      els.optExtractWrap.hidden = allClearlyNonArchive;
+      els.optExtractWrap.hidden = !hasZip;
     }
     const reencodeOn = els.optReencode.checked;
     els.reencodeOpts.hidden = !reencodeOn;
