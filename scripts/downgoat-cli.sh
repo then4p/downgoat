@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Host CLI wrapper for downgoat (runs inside the downgoat:latest Docker image with Intel QSV + libvmaf).
+# Host CLI wrapper for downgoat (runs inside the ghcr.io/then4p/downgoat:latest Docker image with Intel QSV + libvmaf).
 # Examples:
 #   downgoat --reencode ./movie.mkv --progress 2
 #   downgoat --reencode -r ./tv_shows/ --progress 2
 #   downgoat --extract --reencode ./archive.zip --suffix _encoded
 set -euo pipefail
 
-IMAGE="${DOWNGOAT_IMAGE:-downgoat:latest}"
+IMAGE="${DOWNGOAT_IMAGE:-ghcr.io/then4p/downgoat:latest}"
 
 TARGET=""
 HAS_ACTION=0

@@ -19,15 +19,14 @@ A lightweight, minimal Go download manager and automatic video processor featuri
 
 ```bash
 cp .env.example .env   # adjust download path and host UID/GIDs if needed
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open `http://localhost:8080`.
 
-To install the standalone `downgoat` CLI, build the image and symlink (or copy) `scripts/downgoat-cli.sh` into a directory on your `PATH` (e.g. `~/.local/bin`):
+To install the standalone `downgoat` CLI, symlink (or copy) `scripts/downgoat-cli.sh` into a directory on your `PATH` (e.g. `~/.local/bin`) — it pulls `ghcr.io/then4p/downgoat:latest` automatically:
 
 ```bash
-docker build -t downgoat:latest .
 ln -sf "$PWD/scripts/downgoat-cli.sh" ~/.local/bin/downgoat
 ```
 

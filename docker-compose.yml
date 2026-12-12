@@ -1,6 +1,6 @@
 services:
   downgoat:
-    build: .
+    image: ghcr.io/then4p/downgoat:latest
     container_name: downgoat
     restart: unless-stopped
     user: "${DOWNGOAT_UID:-1000}:${DOWNGOAT_GID:-1000}"
