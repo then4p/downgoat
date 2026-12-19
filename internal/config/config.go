@@ -6,13 +6,15 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 )
 
-// Config holds runtime configuration for downgoat.
+// Config holds runtime configuration for downgoat (downloads, optical disc ripping, encoding, and Jellyfin).
 type Config struct {
 	ListenAddr             string  `json:"listen_addr"`
 	DownloadDir            string  `json:"download_dir"`
+	RipDir                 string  `json:"rip_dir,omitempty"` // optional separate dir for disc rips (defaults to download_dir)
 	StateDir               string  `json:"state_dir"`
 	MaxConcurrentDownloads int     `json:"max_concurrent_downloads"`
 	MaxConcurrentEncodes   int     `json:"max_concurrent_encodes"`
@@ -33,6 +35,35 @@ type Config struct {
 	MinSavingsPercent      float64 `json:"min_savings_percent"`
 	FFmpegBin              string  `json:"ffmpeg_bin"`
 	FFprobeBin             string  `json:"ffprobe_bin"`
+
+	// Optical disc ripping (MakeMKV) & Jellyfin integration.
+	Device            string `json:"device"`                 // "auto" or explicit path like "/dev/sr0"
+	PollIntervalSec   int    `json:"poll_interval_sec"`      // optical drive polling interval in seconds
+	AutoRip           bool   `json:"auto_rip"`               // automatically start ripping when a disc is inserted
+	PickTitle         bool   `json:"pick_title"`             // pause after MakeMKV scan so the user can pick which title to rip
+	AutoEject         bool   `json:"auto_eject"`             // automatically eject disc after ripping completes
+	CreateMovieSubdir bool   `json:"create_movie_subdir"`    // save each rip inside <rip_dir>/<Movie_Title>/<Movie_Title>.mkv
+	MinTitleLengthSec int    `json:"min_title_length_sec"`   // minimum title length (seconds) for main movie selection
+	MakeMKVBin        string `json:"makemkv_bin"`            // path to makemkvcon binary
+	MakeMKVKey        string `json:"makemkv_key,omitempty"`  // optional MakeMKV beta/license key written to ~/.MakeMKV/settings.conf
+	EjectBin          string `json:"eject_bin"`              // path to eject binary
+	JellyfinMoviesDir string `json:"jellyfin_movies_dir"`    // Jellyfin movies library folder (empty = off)
+	JellyfinTVDir     string `json:"jellyfin_tv_dir"`        // Jellyfin TV shows library folder (empty = off)
+	JellyfinAutoCopy  bool   `json:"jellyfin_auto_copy"`     // identify and copy finished rips automatically
+	OMDbAPIKey        string `json:"omdb_api_key,omitempty"` // optional; IMDb title suggestions are used without it
+}
+
+// EffectiveRipDir returns RipDir if configured, otherwise DownloadDir.
+func (c Config) EffectiveRipDir() string {
+	if strings.TrimSpace(c.RipDir) != "" {
+		return c.RipDir
+	}
+	return c.DownloadDir
+}
+
+// JellyfinEnabled reports whether at least one library folder is set.
+func (c Config) JellyfinEnabled() bool {
+	return c.JellyfinMoviesDir != "" || c.JellyfinTVDir != ""
 }
 
 // Default returns sensible defaults.
@@ -60,16 +91,29 @@ func Default() Config {
 		MinSavingsPercent:      25.0,
 		FFmpegBin:              "ffmpeg",
 		FFprobeBin:             "ffprobe",
+		Device:                 "auto",
+		PollIntervalSec:        3,
+		AutoRip:                true,
+		PickTitle:              false,
+		AutoEject:              true,
+		CreateMovieSubdir:      true,
+		MinTitleLengthSec:      1200,
+		MakeMKVBin:             "makemkvcon",
+		EjectBin:               "eject",
+		JellyfinAutoCopy:       true,
 	}
 }
 
-// ApplyEnv overrides config fields from DOWNGOAT_* environment variables.
+// ApplyEnv overrides config fields from DOWNGOAT_* (and MAKEMKV_KEY) environment variables.
 func (c *Config) ApplyEnv() {
 	if v := os.Getenv("DOWNGOAT_LISTEN"); v != "" {
 		c.ListenAddr = v
 	}
 	if v := os.Getenv("DOWNGOAT_DOWNLOAD_DIR"); v != "" {
 		c.DownloadDir = v
+	}
+	if v := os.Getenv("DOWNGOAT_RIP_DIR"); v != "" {
+		c.RipDir = v
 	}
 	if v := os.Getenv("DOWNGOAT_STATE_DIR"); v != "" {
 		c.StateDir = v
@@ -124,6 +168,50 @@ func (c *Config) ApplyEnv() {
 	}
 	if v := os.Getenv("DOWNGOAT_FFPROBE_BIN"); v != "" {
 		c.FFprobeBin = v
+	}
+	if v := os.Getenv("DOWNGOAT_DEVICE"); v != "" {
+		c.Device = v
+	}
+	if v, ok := envInt("DOWNGOAT_POLL_INTERVAL"); ok {
+		c.PollIntervalSec = v
+	}
+	if v, ok := envBool("DOWNGOAT_AUTO_RIP"); ok {
+		c.AutoRip = v
+	}
+	if v, ok := envBool("DOWNGOAT_PICK_TITLE"); ok {
+		c.PickTitle = v
+	}
+	if v, ok := envBool("DOWNGOAT_AUTO_EJECT"); ok {
+		c.AutoEject = v
+	}
+	if v, ok := envBool("DOWNGOAT_MOVIE_SUBDIR"); ok {
+		c.CreateMovieSubdir = v
+	}
+	if v, ok := envInt("DOWNGOAT_MIN_TITLE_SEC"); ok {
+		c.MinTitleLengthSec = v
+	}
+	if v := os.Getenv("DOWNGOAT_MAKEMKV_BIN"); v != "" {
+		c.MakeMKVBin = v
+	}
+	if v := os.Getenv("DOWNGOAT_MAKEMKV_KEY"); v != "" {
+		c.MakeMKVKey = strings.TrimSpace(v)
+	} else if v := os.Getenv("MAKEMKV_KEY"); v != "" {
+		c.MakeMKVKey = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("DOWNGOAT_EJECT_BIN"); v != "" {
+		c.EjectBin = v
+	}
+	if v := os.Getenv("DOWNGOAT_JELLYFIN_MOVIES_DIR"); v != "" {
+		c.JellyfinMoviesDir = v
+	}
+	if v := os.Getenv("DOWNGOAT_JELLYFIN_TV_DIR"); v != "" {
+		c.JellyfinTVDir = v
+	}
+	if v, ok := envBool("DOWNGOAT_JELLYFIN_AUTO_COPY"); ok {
+		c.JellyfinAutoCopy = v
+	}
+	if v := os.Getenv("DOWNGOAT_OMDB_API_KEY"); v != "" {
+		c.OMDbAPIKey = v
 	}
 }
 
@@ -183,6 +271,39 @@ func (c *Config) Validate() error {
 	if c.FFprobeBin == "" {
 		c.FFprobeBin = "ffprobe"
 	}
+	c.Device = strings.TrimSpace(c.Device)
+	if c.Device == "" {
+		c.Device = "auto"
+	}
+	if c.PollIntervalSec < 1 {
+		c.PollIntervalSec = 1
+	}
+	if c.PollIntervalSec > 60 {
+		c.PollIntervalSec = 60
+	}
+	if c.MinTitleLengthSec < 0 {
+		c.MinTitleLengthSec = 0
+	}
+	if c.MinTitleLengthSec > 21600 {
+		c.MinTitleLengthSec = 21600
+	}
+	if c.MakeMKVBin == "" {
+		c.MakeMKVBin = "makemkvcon"
+	}
+	c.MakeMKVKey = strings.TrimSpace(c.MakeMKVKey)
+	if c.EjectBin == "" {
+		c.EjectBin = "eject"
+	}
+	c.OMDbAPIKey = strings.TrimSpace(c.OMDbAPIKey)
+	for _, p := range []*string{&c.JellyfinMoviesDir, &c.JellyfinTVDir} {
+		if *p = strings.TrimSpace(*p); *p == "" {
+			continue
+		}
+		if !filepath.IsAbs(*p) {
+			return fmt.Errorf("Jellyfin folder must be an absolute path: %s", *p)
+		}
+		*p = filepath.Clean(*p)
+	}
 	return nil
 }
 
@@ -201,22 +322,43 @@ func NewStore(initial Config) (*Store, error) {
 	if err := os.MkdirAll(initial.DownloadDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create download dir: %w", err)
 	}
+	if ripDir := initial.EffectiveRipDir(); ripDir != initial.DownloadDir {
+		if err := os.MkdirAll(ripDir, 0o755); err != nil {
+			return nil, fmt.Errorf("create rip dir: %w", err)
+		}
+	}
 
 	path := filepath.Join(initial.StateDir, "config.json")
 	cfg := initial
 
-	// Load saved settings if present (preserving CLI/env paths & listen addr).
+	// Load saved settings if present (preserving CLI/env paths, listen addr, and binaries).
 	if data, err := os.ReadFile(path); err == nil {
-		var saved Config
+		saved := initial
 		if err := json.Unmarshal(data, &saved); err == nil {
 			saved.ListenAddr = initial.ListenAddr
 			saved.DownloadDir = initial.DownloadDir
+			saved.RipDir = initial.RipDir
 			saved.StateDir = initial.StateDir
 			if saved.FFmpegBin == "" {
 				saved.FFmpegBin = initial.FFmpegBin
 			}
 			if saved.FFprobeBin == "" {
 				saved.FFprobeBin = initial.FFprobeBin
+			}
+			if saved.MakeMKVBin == "" {
+				saved.MakeMKVBin = initial.MakeMKVBin
+			}
+			if initial.MakeMKVKey != "" {
+				saved.MakeMKVKey = initial.MakeMKVKey
+			}
+			if saved.EjectBin == "" {
+				saved.EjectBin = initial.EjectBin
+			}
+			if saved.JellyfinMoviesDir == "" {
+				saved.JellyfinMoviesDir = initial.JellyfinMoviesDir
+			}
+			if saved.JellyfinTVDir == "" {
+				saved.JellyfinTVDir = initial.JellyfinTVDir
 			}
 			cfg = saved
 		}
@@ -247,9 +389,18 @@ func (s *Store) Update(fn func(*Config)) (Config, error) {
 	// Paths and listen addr remain immutable at runtime.
 	next.ListenAddr = s.cfg.ListenAddr
 	next.DownloadDir = s.cfg.DownloadDir
+	next.RipDir = s.cfg.RipDir
 	next.StateDir = s.cfg.StateDir
 	if err := next.Validate(); err != nil {
 		return s.cfg, err
+	}
+	for _, p := range [][2]string{{s.cfg.JellyfinMoviesDir, next.JellyfinMoviesDir}, {s.cfg.JellyfinTVDir, next.JellyfinTVDir}} {
+		if p[1] == "" || p[1] == p[0] {
+			continue
+		}
+		if st, err := os.Stat(p[1]); err != nil || !st.IsDir() {
+			return s.cfg, fmt.Errorf("Jellyfin folder not found: %s (in Docker, use the path inside the container)", p[1])
+		}
 	}
 	s.cfg = next
 	if err := s.saveLocked(); err != nil {

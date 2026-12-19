@@ -1,25 +1,47 @@
 services:
   downgoat:
+    build:
+      context: .
+      args:
+        MAKEMKV_VERSION: ${MAKEMKV_VERSION:-2.1.0}
     image: ghcr.io/then4p/downgoat:latest
     container_name: downgoat
     restart: unless-stopped
     user: "${DOWNGOAT_UID:-1000}:${DOWNGOAT_GID:-1000}"
     group_add:
-      - "${DOWNGOAT_VIDEO_GID:-44}"   # video
-      - "${DOWNGOAT_RENDER_GID:-993}" # render
+      - "${DOWNGOAT_CDROM_GID:-24}"    # cdrom (/dev/sr* & optical /dev/sg*)
+      - "${DOWNGOAT_VIDEO_GID:-44}"    # video (/dev/dri/card*)
+      - "${DOWNGOAT_RENDER_GID:-993}"  # render (/dev/dri/renderD128)
+      - "${DOWNGOAT_JELLYFIN_GID:-1000}" # group that may write to Jellyfin libraries
     ports:
-      - "8080:8080"
+      - "${DOWNGOAT_PORT:-8080}:8080"
     devices:
       - /dev/dri:/dev/dri
+    device_cgroup_rules:
+      - "b 11:* rwm" # SCSI optical drives (/dev/sr*, hotplug-safe)
+      - "c 21:* rwm" # SCSI generic (/dev/sg*, required by MakeMKV)
     environment:
+      - HOME=/data
       - DOWNGOAT_LISTEN=:8080
       - DOWNGOAT_DOWNLOAD_DIR=/downloads
+      - DOWNGOAT_RIP_DIR=${DOWNGOAT_RIP_HOST_DIR:+/rips}
       - DOWNGOAT_STATE_DIR=/data
       - DOWNGOAT_VMAF_TARGET=93.0
       - DOWNGOAT_MIN_FREE_MB=512
       - DOWNGOAT_QSV_PRESET=medium
       - DOWNGOAT_MIN_SAVINGS_PCT=25.0
       - DOWNGOAT_REENCODE_AUDIO=false
+      - DOWNGOAT_DEVICE=${DOWNGOAT_DEVICE:-auto}
+      - DOWNGOAT_AUTO_RIP=true
+      - DOWNGOAT_AUTO_EJECT=true
+      - MAKEMKV_KEY=${MAKEMKV_KEY:-}
+      - DOWNGOAT_JELLYFIN_MOVIES_DIR=${DOWNGOAT_JELLYFIN_MOVIES_HOST_DIR:+/jellyfin/movies}
+      - DOWNGOAT_JELLYFIN_TV_DIR=${DOWNGOAT_JELLYFIN_TV_HOST_DIR:+/jellyfin/tv}
+      - DOWNGOAT_OMDB_API_KEY=${DOWNGOAT_OMDB_API_KEY:-}
     volumes:
+      - /dev:/dev
       - ${DOWNGOAT_DOWNLOAD_HOST_DIR:-./downloads}:/downloads
+      - ${DOWNGOAT_RIP_HOST_DIR:-./downloads}:/rips
       - ./data:/data
+      - ${DOWNGOAT_JELLYFIN_MOVIES_HOST_DIR:-/dev/null}:/jellyfin/movies
+      - ${DOWNGOAT_JELLYFIN_TV_HOST_DIR:-/dev/null}:/jellyfin/tv

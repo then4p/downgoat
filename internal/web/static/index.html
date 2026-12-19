@@ -29,9 +29,14 @@
       </div>
 
       <div class="controls">
-        <div class="metric" title="Aggregate download speed">
+        <div class="metric" title="Aggregate download / rip speed">
           <span class="metric-label">Speed</span>
           <span class="metric-value mono" id="totalSpeed">0 B/s</span>
+        </div>
+
+        <div class="metric" title="Optical drive state">
+          <span class="metric-label">Drive</span>
+          <span class="metric-value mono" id="driveMetric">—</span>
         </div>
 
         <div class="metric" title="Available disk space">
@@ -39,57 +44,135 @@
           <span class="metric-value mono" id="diskFree">—</span>
         </div>
 
-        <form class="limit-control" id="rateForm" title="Global speed limit (0 = unlimited)">
+        <form class="limit-control" id="rateForm" title="Global download speed limit (0 = unlimited)">
           <label for="rateInput">Limit</label>
           <input id="rateInput" type="number" min="0" step="0.5" placeholder="∞" />
           <span class="unit">MB/s</span>
         </form>
 
-        <button class="btn btn-ghost btn-icon-lg" id="pauseQueueBtn" type="button" data-tip="Pause queue" aria-label="Pause queue"></button>
+        <button class="btn btn-ghost btn-icon-lg" id="notifyBtn" type="button" data-tip="Enable browser notifications" aria-label="Browser notifications"></button>
+        <button class="btn btn-ghost btn-icon-lg" id="pauseQueueBtn" type="button" data-tip="Pause download queue" aria-label="Pause download queue"></button>
+        <button class="btn btn-ghost btn-icon-lg" id="pauseWatchBtn" type="button" data-tip="Pause auto-rip" aria-label="Pause auto-rip"></button>
         <button class="btn btn-ghost" id="settingsBtn" type="button">Settings</button>
       </div>
     </header>
 
     <main>
-      <section class="add-card">
-        <form id="addForm">
-          <textarea id="urlsInput" rows="2" placeholder="Paste one or more HTTP(S) URLs (one per line)…" spellcheck="false"></textarea>
-          <div class="add-options">
-            <label class="switch" id="optExtractWrap" hidden>
-              <input id="optExtract" type="checkbox" checked />
-              <span class="switch-track"></span>
-              <span class="switch-label">Extract ZIP</span>
-            </label>
-            <label class="switch">
-              <input id="optReencode" type="checkbox" checked />
-              <span class="switch-track"></span>
-              <span class="switch-label">Re-encode video</span>
-            </label>
+      <section class="source-card">
+        <div class="source-tabs" id="sourceTabs" role="tablist">
+          <button type="button" class="source-tab active" data-source="url" role="tab" aria-selected="true">
+            Download URLs
+          </button>
+          <button type="button" class="source-tab" data-source="disc" role="tab" aria-selected="false">
+            <span class="tab-dot" id="discTabDot" hidden></span>
+            Optical Disc
+          </button>
+        </div>
 
-            <div class="reencode-opts" id="reencodeOpts">
-              <div class="seg-group" id="optAudioGroup" title="Audio handling when re-encoding video">
-                <span class="seg-label">Audio</span>
-                <button type="button" class="seg-btn active" data-audio="copy">Copy</button>
-                <button type="button" class="seg-btn" data-audio="opus">Opus</button>
-              </div>
-
-              <label class="switch" title="Keep original file alongside encoded copy instead of replacing in-place">
-                <input id="optKeepOriginal" type="checkbox" />
+        <div id="urlPanel">
+          <form id="addForm">
+            <textarea id="urlsInput" rows="2" placeholder="Paste one or more HTTP(S) URLs (one per line)…" spellcheck="false"></textarea>
+            <div class="add-options">
+              <label class="switch" id="optExtractWrap" hidden>
+                <input id="optExtract" type="checkbox" checked />
                 <span class="switch-track"></span>
-                <span class="switch-label">Keep original</span>
+                <span class="switch-label">Extract ZIP</span>
+              </label>
+              <label class="switch">
+                <input id="optReencode" type="checkbox" checked />
+                <span class="switch-track"></span>
+                <span class="switch-label">Re-encode video</span>
               </label>
 
-              <div class="suffix-wrap" id="optSuffixWrap" hidden>
-                <span class="suffix-label">Suffix</span>
-                <input id="optSuffix" type="text" value="_encoded" placeholder="_encoded" autocomplete="off" spellcheck="false" />
+              <div class="reencode-opts" id="reencodeOpts">
+                <div class="seg-group" id="optAudioGroup" title="Audio handling when re-encoding video">
+                  <span class="seg-label">Audio</span>
+                  <button type="button" class="seg-btn active" data-audio="copy">Copy</button>
+                  <button type="button" class="seg-btn" data-audio="opus">Opus</button>
+                </div>
+
+                <label class="switch" title="Keep original file alongside encoded copy instead of replacing in-place">
+                  <input id="optKeepOriginal" type="checkbox" />
+                  <span class="switch-track"></span>
+                  <span class="switch-label">Keep original</span>
+                </label>
+
+                <div class="suffix-wrap" id="optSuffixWrap" hidden>
+                  <span class="suffix-label">Suffix</span>
+                  <input id="optSuffix" type="text" value="_encoded" placeholder="_encoded" autocomplete="off" spellcheck="false" />
+                </div>
               </div>
             </div>
+            <div class="add-footer">
+              <input id="subdirInput" type="text" placeholder="Optional subfolder (e.g. movies)" autocomplete="off" />
+              <button class="btn btn-primary" type="submit">Add to Queue</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="discPanel" hidden>
+          <div class="drive-top">
+            <div class="drive-info">
+              <div class="drive-title-row">
+                <span class="drive-dot" id="driveDot"></span>
+                <span class="drive-name" id="driveTitle">Checking optical drive…</span>
+                <span class="badge badge-queued" id="driveBadge">scanning</span>
+                <span class="usb-pill mono" id="driveBus" hidden>USB</span>
+              </div>
+              <div class="drive-sub mono" id="driveDetail">—</div>
+            </div>
+            <div class="drive-actions">
+              <button class="btn btn-ghost" id="ejectBtn" type="button">Eject</button>
+              <button class="btn btn-primary" id="ripBtn" type="button">Rip Main Movie</button>
+            </div>
           </div>
-          <div class="add-footer">
-            <input id="subdirInput" type="text" placeholder="Optional subfolder (e.g. movies)" autocomplete="off" />
-            <button class="btn btn-primary" type="submit">Add to Queue</button>
-          </div>
-        </form>
+
+          <form id="ripForm" class="rip-controls">
+            <div class="rip-options">
+              <label class="switch" title="Pause after MakeMKV scan so you can pick which track to rip">
+                <input id="optPickTitle" type="checkbox" />
+                <span class="switch-track"></span>
+                <span class="switch-label">Pick title</span>
+              </label>
+
+              <label class="switch" title="Automatically eject the disc as soon as ripping finishes or fails">
+                <input id="optAutoEject" type="checkbox" checked />
+                <span class="switch-track"></span>
+                <span class="switch-label">Auto-eject</span>
+              </label>
+
+              <label class="switch" title="Run QSV/VMAF re-encoding after ripping completes">
+                <input id="optDiscReencode" type="checkbox" />
+                <span class="switch-track"></span>
+                <span class="switch-label">Re-encode video</span>
+              </label>
+
+              <div class="reencode-opts" id="discReencodeOpts">
+                <div class="seg-group" id="optDiscAudioGroup" title="Audio handling when re-encoding">
+                  <span class="seg-label">Audio</span>
+                  <button type="button" class="seg-btn active" data-audio="copy">Copy</button>
+                  <button type="button" class="seg-btn" data-audio="opus">Opus</button>
+                </div>
+
+                <label class="switch" title="Keep raw MakeMKV rip alongside encoded copy">
+                  <input id="optDiscKeepOriginal" type="checkbox" />
+                  <span class="switch-track"></span>
+                  <span class="switch-label">Keep original</span>
+                </label>
+
+                <div class="suffix-wrap" id="optDiscSuffixWrap" hidden>
+                  <span class="suffix-label">Suffix</span>
+                  <input id="optDiscSuffix" type="text" value="_encoded" placeholder="_encoded" autocomplete="off" spellcheck="false" />
+                </div>
+              </div>
+            </div>
+
+            <div class="rip-footer">
+              <input id="movieNameInput" type="text" placeholder="Optional movie name override (defaults to disc title)…" autocomplete="off" />
+            </div>
+          </form>
+        </div>
+
         <div class="toast" id="toast" hidden></div>
       </section>
 
@@ -98,6 +181,8 @@
           <div class="tabs" id="filterTabs">
             <button class="tab active" data-filter="all">All <span class="count" id="countAll">0</span></button>
             <button class="tab" data-filter="active">Active <span class="count" id="countActive">0</span></button>
+            <button class="tab" data-filter="download">Downloads <span class="count" id="countDownloads">0</span></button>
+            <button class="tab" data-filter="disc">Discs <span class="count" id="countDiscs">0</span></button>
             <button class="tab" data-filter="completed">Completed <span class="count" id="countDone">0</span></button>
             <button class="tab" data-filter="failed">Failed <span class="count" id="countFailed">0</span></button>
           </div>
@@ -105,7 +190,7 @@
         </div>
 
         <div class="job-list" id="jobList">
-          <div class="empty">No downloads yet. Paste a link above to begin.</div>
+          <div class="empty">No jobs yet. Paste a URL or insert a DVD/Blu-ray disc to begin.</div>
         </div>
       </section>
     </main>
@@ -128,6 +213,7 @@
         </div>
 
         <div class="divider"></div>
+        <div class="settings-section-title">Downloads &amp; Queue</div>
 
         <label>
           <span>Max concurrent downloads</span>
@@ -145,21 +231,22 @@
           <span>Min free disk buffer (MiB)</span>
           <input name="min_free_space_mb" type="number" min="0" step="64" />
         </label>
-
-        <div class="divider"></div>
-
         <label class="switch switch-row">
           <span>Automatically extract ZIP archives</span>
           <input name="auto_extract" type="checkbox" />
           <span class="switch-track"></span>
         </label>
-        <label class="switch switch-row" id="setDeleteArchiveRow">
+        <label class="switch switch-row indent" id="setDeleteArchiveRow">
           <span>Delete ZIP after verified extraction</span>
           <input name="delete_archive_on_extract" type="checkbox" />
           <span class="switch-track"></span>
         </label>
+
+        <div class="divider"></div>
+        <div class="settings-section-title">Video Re-encoding (QSV Low-Power + VMAF)</div>
+
         <label class="switch switch-row">
-          <span>Auto re-encode videos (Intel QSV low-power + VMAF)</span>
+          <span>Auto re-encode videos by default</span>
           <input name="auto_reencode" type="checkbox" />
           <span class="switch-track"></span>
         </label>
@@ -177,9 +264,6 @@
           <span>Output filename suffix</span>
           <input name="output_suffix" type="text" placeholder="_encoded" autocomplete="off" spellcheck="false" />
         </label>
-
-        <div class="divider"></div>
-
         <label>
           <span>Target VMAF score (visual quality floor)</span>
           <input name="vmaf_target" type="number" min="70" max="99" step="0.5" />
@@ -201,6 +285,68 @@
             <option value="veryslow">veryslow (max compression)</option>
             <option value="fast">fast</option>
           </select>
+        </label>
+
+        <div class="divider"></div>
+        <div class="settings-section-title">Optical Drive (MakeMKV)</div>
+
+        <label>
+          <span>Optical drive device ("auto" prefers USB drives)</span>
+          <input name="device" type="text" placeholder="auto" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          <span>Drive poll interval (seconds)</span>
+          <input name="poll_interval_sec" type="number" min="1" max="60" step="1" />
+        </label>
+        <label>
+          <span>Minimum main movie length (minutes)</span>
+          <input name="min_title_length_min" type="number" min="0" max="360" step="1" />
+        </label>
+        <label>
+          <span>MakeMKV beta / license key (optional)</span>
+          <input name="makemkv_key" type="text" placeholder="T-... (saved to ~/.MakeMKV/settings.conf)" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="switch switch-row">
+          <span>Auto-rip main movie when disc is inserted</span>
+          <input name="auto_rip" type="checkbox" />
+          <span class="switch-track"></span>
+        </label>
+        <label class="switch switch-row">
+          <span>Pause after scan to pick title before ripping</span>
+          <input name="pick_title" type="checkbox" />
+          <span class="switch-track"></span>
+        </label>
+        <label class="switch switch-row">
+          <span>Auto-eject disc after ripping finishes or fails</span>
+          <input name="auto_eject" type="checkbox" />
+          <span class="switch-track"></span>
+        </label>
+        <label class="switch switch-row">
+          <span>Create per-movie subfolder (Movie/Movie.mkv)</span>
+          <input name="create_movie_subdir" type="checkbox" />
+          <span class="switch-track"></span>
+        </label>
+
+        <div class="divider"></div>
+        <div class="settings-section-title">Jellyfin Library</div>
+
+        <label>
+          <span>Jellyfin movies folder (empty = off)</span>
+          <input name="jellyfin_movies_dir" type="text" placeholder="/jellyfin/movies" autocomplete="off" spellcheck="false" />
+        </label>
+        <label>
+          <span>Jellyfin TV shows folder (empty = off)</span>
+          <input name="jellyfin_tv_dir" type="text" placeholder="/jellyfin/tv" autocomplete="off" spellcheck="false" />
+        </label>
+        <label class="switch switch-row">
+          <span>Identify finished videos &amp; rips and copy them to Jellyfin</span>
+          <input name="jellyfin_auto_copy" type="checkbox" />
+          <span class="switch-track"></span>
+        </label>
+        <label>
+          <span>OMDb API key (optional; IMDb is used without it)</span>
+          <input name="omdb_api_key" type="text" autocomplete="off" spellcheck="false" />
+          <div class="field-status" id="omdbStatus" role="status" aria-live="polite" hidden></div>
         </label>
 
         <div class="modal-actions">

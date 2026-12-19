@@ -44,6 +44,7 @@ func main() {
 
 	flag.StringVar(&cfg.ListenAddr, "listen", cfg.ListenAddr, "HTTP listen address")
 	flag.StringVar(&cfg.DownloadDir, "downloads", cfg.DownloadDir, "Download directory")
+	flag.StringVar(&cfg.RipDir, "rips", cfg.RipDir, "Optional separate directory for disc rips (defaults to --downloads)")
 	flag.StringVar(&cfg.StateDir, "state", cfg.StateDir, "State/config directory")
 	flag.Int64Var(&cfg.RateLimitBytesPerSec, "rate-limit", cfg.RateLimitBytesPerSec, "Global download rate limit in bytes/sec (0 = unlimited)")
 	flag.Float64Var(&cfg.VMAFTarget, "vmaf-target", cfg.VMAFTarget, "Target minimum VMAF score for visual transparency")
@@ -51,6 +52,15 @@ func main() {
 	flag.StringVar(&cfg.QSVPreset, "preset", cfg.QSVPreset, "Intel QSV preset (fast, medium, slow, slower, veryslow)")
 	flag.StringVar(&cfg.FFmpegBin, "ffmpeg", cfg.FFmpegBin, "Path to ffmpeg binary")
 	flag.StringVar(&cfg.FFprobeBin, "ffprobe", cfg.FFprobeBin, "Path to ffprobe binary")
+
+	flag.StringVar(&cfg.Device, "device", cfg.Device, "Optical drive device path or 'auto' (prefers USB drives)")
+	flag.IntVar(&cfg.PollIntervalSec, "poll", cfg.PollIntervalSec, "Optical drive polling interval in seconds")
+	flag.IntVar(&cfg.MinTitleLengthSec, "min-title-sec", cfg.MinTitleLengthSec, "Minimum title length in seconds for main movie selection")
+	flag.BoolVar(&cfg.AutoRip, "auto-rip", cfg.AutoRip, "Automatically rip main movie when a disc is inserted")
+	flag.BoolVar(&cfg.PickTitle, "pick-title", cfg.PickTitle, "Pause after MakeMKV scan to pick which title to rip")
+	flag.BoolVar(&cfg.AutoEject, "auto-eject", cfg.AutoEject, "Automatically eject disc after ripping completes")
+	flag.StringVar(&cfg.MakeMKVBin, "makemkv", cfg.MakeMKVBin, "Path to makemkvcon binary")
+	flag.StringVar(&cfg.EjectBin, "eject", cfg.EjectBin, "Path to eject binary")
 
 	flag.BoolVar(&extractMode, "extract", false, "Extract ZIP archive(s) with disk space check")
 	flag.BoolVar(&deleteArchive, "delete-archive", false, "Delete source ZIP after verified extraction (CLI mode)")
@@ -157,9 +167,10 @@ Environment Variables:
 	defer mgr.Close()
 
 	caps := mgr.Capabilities()
-	log.Printf("downgoat starting on %s (downloads=%s, state=%s)", cfg.ListenAddr, cfg.DownloadDir, cfg.StateDir)
-	log.Printf("media capabilities: ffmpeg=%v ffprobe=%v qsv_low_power=%v (%s) libvmaf=%v",
-		caps.FFmpegAvailable, caps.FFprobeAvailable, caps.QSVLowPower, caps.QSVDetail, caps.LibVMAF)
+	log.Printf("downgoat starting on %s (downloads=%s, rips=%s, state=%s, device=%s)", cfg.ListenAddr, cfg.DownloadDir, cfg.EffectiveRipDir(), cfg.StateDir, cfg.Device)
+	log.Printf("capabilities: ffmpeg=%v ffprobe=%v qsv_low_power=%v (%s) libvmaf=%v makemkv=%v (%s) eject=%v",
+		caps.FFmpegAvailable, caps.FFprobeAvailable, caps.QSVLowPower, caps.QSVDetail, caps.LibVMAF,
+		caps.MakeMKVAvailable, caps.MakeMKVDetail, caps.EjectAvailable)
 
 	srvHandler, err := web.NewServer(mgr)
 	if err != nil {
